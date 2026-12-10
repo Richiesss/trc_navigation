@@ -1,22 +1,22 @@
 """目標地点（ウェイポイント）へ向かって、障害物をよけながら進む速度指令を出すノード。
 
 入力:
-  /odometry/global   nav_msgs/Odometry         いまの位置と向き（map 座標、位置推定の出力）
-  /obstacles/static  sensor_msgs/PointCloud2   障害物の点から動く物を除いたもの（base_link 座標、obstacle_detector の出力。
+  /localization/odometry/global   nav_msgs/Odometry         いまの位置と向き（map 座標、位置推定の出力）
+  /perception/obstacles/static  sensor_msgs/PointCloud2   障害物の点から動く物を除いたもの（base_link 座標、obstacle_detector の出力。
                                                obstacle_topic で変えられる）
-  /obstacles/moving  sensor_msgs/PointCloud2   動く物（x, y, vx, vy, radius, id。base_link 座標）
-  /goal_pose         geometry_msgs/PoseStamped 新しい目標（map 座標）。Foxglove の 3D パネルの「Publish pose」でも送れる
-  /planner/set_waypoints nav_msgs/Path         ウェイポイントの並びをまとめて入れ替える（map 座標、mission_node が使う）
-  /terrain/tilt      geometry_msgs/Vector3Stamped 車体の傾き [度]（obstacle_detector が IMU から求める）
-  /terrain/points    sensor_msgs/PointCloud2   地形の点（水平に直した base_link 座標）。高さの地図（elevation_map）を作る
-  /planner/keep_in   geometry_msgs/PolygonStamped 競技フィールド（map 座標）。この外は地図で「通らない」にする
-  /odometry/local    nav_msgs/Odometry         odom 座標の位置（はまったかどうかの判断に使う。GNSS の揺れが入らない）
+  /perception/obstacles/moving  sensor_msgs/PointCloud2   動く物（x, y, vx, vy, radius, id。base_link 座標）
+  /navigation/goal_pose         geometry_msgs/PoseStamped 新しい目標（map 座標）。Foxglove の 3D パネルの「Publish pose」でも送れる
+  /navigation/planner/set_waypoints nav_msgs/Path         ウェイポイントの並びをまとめて入れ替える（map 座標、mission_node が使う）
+  /perception/terrain/tilt      geometry_msgs/Vector3Stamped 車体の傾き [度]（obstacle_detector が IMU から求める）
+  /perception/terrain/points    sensor_msgs/PointCloud2   地形の点（水平に直した base_link 座標）。高さの地図（elevation_map）を作る
+  /navigation/planner/keep_in   geometry_msgs/PolygonStamped 競技フィールド（map 座標）。この外は地図で「通らない」にする
+  /localization/odometry/local    nav_msgs/Odometry         odom 座標の位置（はまったかどうかの判断に使う。GNSS の揺れが入らない）
 出力:
-  cmd_vel              geometry_msgs/TwistStamped 速度指令（ふつうは /cmd_vel_nav に出し、safety_stop を通す）
-  /planner/trajectory  nav_msgs/Path         選んだ指令で進んだときの予測の通り道（base_link）
-  /planner/waypoints   nav_msgs/Path         残りのウェイポイント（map）
-  /planner/global_path nav_msgs/Path         地図の上で探した、目標までの道筋（map）
-  /planner/map         nav_msgs/OccupancyGrid 見つけた障害物を書きためた地図（map、1 Hz。100 障害物・90 通らない・70 穴）
+  cmd_vel              geometry_msgs/TwistStamped 速度指令（ふつうは /navigation/cmd_vel_nav に出し、safety_stop を通す）
+  /navigation/planner/trajectory  nav_msgs/Path         選んだ指令で進んだときの予測の通り道（base_link）
+  /navigation/planner/waypoints   nav_msgs/Path         残りのウェイポイント（map）
+  /navigation/planner/global_path nav_msgs/Path         地図の上で探した、目標までの道筋（map）
+  /navigation/planner/map         nav_msgs/OccupancyGrid 見つけた障害物を書きためた地図（map、1 Hz。100 障害物・90 通らない・70 穴）
 
 2 段構え:
   1. 見つけた障害物を map 座標の格子地図に書きため、地図の上で目標までの道筋を A* で探す（1 秒ごと）
@@ -189,32 +189,32 @@ class LocalPlanner(Node):
         self.done_logged = False
 
         self.cmd_pub = self.create_publisher(TwistStamped, 'cmd_vel', 10)
-        self.traj_pub = self.create_publisher(Path, '/planner/trajectory', 5)
-        self.wp_pub = self.create_publisher(Path, '/planner/waypoints', 5)
-        self.path_pub = self.create_publisher(Path, '/planner/global_path', 5)
-        self.map_pub = self.create_publisher(OccupancyGrid, '/planner/map', 1)
-        self.create_subscription(Odometry, '/odometry/global', self.on_odom, 10)
-        self.create_subscription(PointCloud2, self.declare_parameter('obstacle_topic', '/obstacles/static').value,
+        self.traj_pub = self.create_publisher(Path, '/navigation/planner/trajectory', 5)
+        self.wp_pub = self.create_publisher(Path, '/navigation/planner/waypoints', 5)
+        self.path_pub = self.create_publisher(Path, '/navigation/planner/global_path', 5)
+        self.map_pub = self.create_publisher(OccupancyGrid, '/navigation/planner/map', 1)
+        self.create_subscription(Odometry, '/localization/odometry/global', self.on_odom, 10)
+        self.create_subscription(PointCloud2, self.declare_parameter('obstacle_topic', '/perception/obstacles/static').value,
                                  self.on_obstacles, 5)
-        self.create_subscription(PointCloud2, '/obstacles/moving', self.on_moving, 5)
-        self.create_subscription(PointCloud2, '/obstacles/ground', self.on_ground, 5)
-        self.create_subscription(PoseStamped, '/goal_pose', self.on_goal, 5)
-        self.create_subscription(Bool, '/obstacles/stop', self.on_stop, 10)
-        self.create_subscription(Bool, '/estop/active', self.on_estop, 10)
+        self.create_subscription(PointCloud2, '/perception/obstacles/moving', self.on_moving, 5)
+        self.create_subscription(PointCloud2, '/perception/obstacles/ground', self.on_ground, 5)
+        self.create_subscription(PoseStamped, '/navigation/goal_pose', self.on_goal, 5)
+        self.create_subscription(Bool, '/perception/obstacles/stop', self.on_stop, 10)
+        self.create_subscription(Bool, '/wheel/estop', self.on_estop, 10)
         self.estop = False
-        self.create_subscription(Vector3Stamped, '/terrain/tilt', self.on_tilt, 10)
-        self.create_subscription(Odometry, '/odometry/local', self.on_local, 10)
+        self.create_subscription(Vector3Stamped, '/perception/terrain/tilt', self.on_tilt, 10)
+        self.create_subscription(Odometry, '/localization/odometry/local', self.on_local, 10)
         if self.use_elevation:
-            self.create_subscription(PointCloud2, '/terrain/points', self.on_terrain, 5)
-            self.elev_pub = self.create_publisher(PointCloud2, '/planner/elevation', 1)
-        self.create_subscription(PolygonStamped, '/planner/keep_in', self.on_keep_in,
+            self.create_subscription(PointCloud2, '/perception/terrain/points', self.on_terrain, 5)
+            self.elev_pub = self.create_publisher(PointCloud2, '/navigation/planner/elevation', 1)
+        self.create_subscription(PolygonStamped, '/navigation/planner/keep_in', self.on_keep_in,
                                  QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
-        self.create_subscription(UInt8, '/gnss/quality',
+        self.create_subscription(UInt8, '/localization/gnss/quality',
                                  lambda m: setattr(self, 'gnss_quality', (m.data, self.get_clock().now())), 10)
         # 安全停止を通ったあとの、実際にモータへ行った指令（はまったかどうかは、これで判断する）
         self.create_subscription(TwistStamped, self.declare_parameter('motor_cmd_topic', '/cmd_vel').value,
                                  self.on_motor_cmd, 10)
-        self.create_subscription(Path, '/planner/set_waypoints', self.on_set_waypoints,
+        self.create_subscription(Path, '/navigation/planner/set_waypoints', self.on_set_waypoints,
                                  QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
         self.create_timer(0.1, self.step)
         self.create_timer(1.0, self.replan)
@@ -222,7 +222,7 @@ class LocalPlanner(Node):
             pts = ', '.join(f'({x:.1f}, {y:.1f})' for x, y in self.waypoints)
             self.get_logger().info(f'ウェイポイント {len(self.waypoints)} 個: {pts}')
         else:
-            self.get_logger().info('目標がありません。/goal_pose で目標を送ってください')
+            self.get_logger().info('目標がありません。/navigation/goal_pose で目標を送ってください')
 
     # --- 受信 ---
     def on_odom(self, msg: Odometry):
@@ -432,13 +432,13 @@ class LocalPlanner(Node):
             return
         if self.pose is None or self.age(self.pose[3]) > self.data_timeout:
             age = '' if self.pose is None else f'（最後に来てから {self.age(self.pose[3]):.1f} 秒）'
-            self.get_logger().warn(f'位置（/odometry/global）が来ていないので止まっています{age}',
+            self.get_logger().warn(f'位置（/localization/odometry/global）が来ていないので止まっています{age}',
                                    throttle_duration_sec=5.0)
             self.send_cmd(Twist())
             return
         if self.obstacles is None or self.age(self.obstacles[1]) > self.data_timeout:
             age = '' if self.obstacles is None else f'（最後に来てから {self.age(self.obstacles[1]):.1f} 秒）'
-            self.get_logger().warn(f'障害物（/obstacles/static）が来ていないので止まっています{age}',
+            self.get_logger().warn(f'障害物（/perception/obstacles/static）が来ていないので止まっています{age}',
                                    throttle_duration_sec=5.0)
             self.send_cmd(Twist())
             return

@@ -1,21 +1,21 @@
 """前方に障害物があるときに前進を止める安全装置（走行計画・追従の出口）。
 
 経路計画（local_planner）の指令と、駆動指令の選択（cmd_selector_node）の間にはさむ。
-ハード担当の設計資料（ros2-topics.md）どおり、走行計画・追従が /cmd_vel_auto を出す。/cmd_vel_nav はこの機能の中だけのトピック。
+ハード担当の設計資料（ros2-topics.md）どおり、走行計画・追従が /cmd_vel_auto を出す。/navigation/cmd_vel_nav はこの機能の中だけのトピック。
 
-  cmd_vel_in （経路計画から /cmd_vel_nav） ──▶ safety_stop ──▶ cmd_vel_out （/cmd_vel_auto → 駆動指令の選択）
+  cmd_vel_in （経路計画から /navigation/cmd_vel_nav） ──▶ safety_stop ──▶ cmd_vel_out （/cmd_vel_auto → 駆動指令の選択）
                                        ▲
-                          /obstacles/stop（周辺認識 trc_perception の obstacle_detector から）
+                          /perception/obstacles/stop（周辺認識 trc_perception の obstacle_detector から）
 
 ルール:
-  - /obstacles/stop が true の間は、前進（linear.x > 0）を 0 にする。
+  - /perception/obstacles/stop が true の間は、前進（linear.x > 0）を 0 にする。
     その場での回転と後退はそのまま通す（障害物から向きを変えて抜け出せるように）
-  - /obstacles/stop が stop_timeout 秒以上来ていなければ、障害物検出が止まったとみなして前進を止める（安全側）
+  - /perception/obstacles/stop が stop_timeout 秒以上来ていなければ、障害物検出が止まったとみなして前進を止める（安全側）
   - cmd_vel_in が来たときだけ出力する（指令が途切れたときの停止は、駆動指令の選択とモータ側の指令切れの扱いに任せる）
 
 出力:
   cmd_vel_out     geometry_msgs/TwistStamped（入力と同じ header）
-  /safety/active  std_msgs/Bool       前進を止めているとき true
+  /navigation/safety/active  std_msgs/Bool       前進を止めているとき true
 """
 
 import rclpy
@@ -41,8 +41,8 @@ class SafetyStop(Node):
         self.stop_time = None
         self.active = None        # いま止めている理由（止めていなければ None）
         self.out_pub = self.create_publisher(TwistStamped, 'cmd_vel_out', 10)
-        self.active_pub = self.create_publisher(Bool, '/safety/active', 10)
-        self.create_subscription(Bool, '/obstacles/stop', self.on_stop, 10)
+        self.active_pub = self.create_publisher(Bool, '/navigation/safety/active', 10)
+        self.create_subscription(Bool, '/perception/obstacles/stop', self.on_stop, 10)
         self.create_subscription(TwistStamped, 'cmd_vel_in', self.on_cmd, 10)
         self.get_logger().info('安全停止: 前方に障害物があるときは前進を止めます（回転・後退は通す）')
 

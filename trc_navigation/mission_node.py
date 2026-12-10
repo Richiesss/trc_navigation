@@ -9,22 +9,22 @@
   2. 向きが決まったら、navsat_transform の fromLL サービスで、すべての緯度・経度を map 座標に直す
      （位置推定と同じ変換を使うので、GNSS と同じ座標系でずれない）
   3. チェックポイントは「手前の点」と「奥の点」に、地点はそのままウェイポイントにして、経路計画に渡す
-  4. 進み具合を /mission/status に出す。最後のウェイポイントに着いたら「ミッション完了」
+  4. 進み具合を /navigation/mission/status に出す。最後のウェイポイントに着いたら「ミッション完了」
 
 位置の分からないマーカー（search）:
   位置の分かっているステップを続けて 1 つの区間として送り、探すステップに来たら、おおよその領域を渦巻きに回る
-  （領域がなければフィールド全体を往復する）。カメラの検出（/aruco/detections）を map 座標に直してため、
+  （領域がなければフィールド全体を往復する）。カメラの検出（/perception/aruco/detections）を map 座標に直してため、
   探している ID の位置が分かったら、すぐ横切り（ゴールなら standoff 手前へ）に行く。
   途中の区間で先に見つけていれば、探さずにそのまま向かう。見つからなければあきらめて次へ
   （ゴールにおおよその領域があれば、その中心へ。10 m 以内なら得点になる）。
 
 入力（ほかに）:
-  /aruco/detections       sensor_msgs/PointCloud2    カメラで見つけたマーカー（base_link 基準の x, y, z と id）
+  /perception/aruco/detections       sensor_msgs/PointCloud2    カメラで見つけたマーカー（base_link 基準の x, y, z と id）
 
 出力:
-  /planner/set_waypoints  nav_msgs/Path              経路計画（local_planner_node）へのウェイポイント（map）
-  /mission/status         std_msgs/String            いまの状態（制御履歴・画面用）
-  /mission/markers        visualization_msgs/MarkerArray  チェックポイントの線分・マーカー・ウェイポイント（Foxglove 用）
+  /navigation/planner/set_waypoints  nav_msgs/Path              経路計画（local_planner_node）へのウェイポイント（map）
+  /navigation/mission/status         std_msgs/String            いまの状態（制御履歴・画面用）
+  /navigation/mission/markers        visualization_msgs/MarkerArray  チェックポイントの線分・マーカー・ウェイポイント（Foxglove 用）
 """
 
 import math
@@ -113,15 +113,15 @@ class MissionNode(Node):
         self.wanted = {i for s in self.steps if s.search for i in s.ids}
 
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
-        self.wp_pub = self.create_publisher(Path, '/planner/set_waypoints', latched)
-        self.status_pub = self.create_publisher(String, '/mission/status', latched)
-        self.marker_pub = self.create_publisher(MarkerArray, '/mission/markers', latched)
-        self.field_pub = self.create_publisher(PolygonStamped, '/planner/keep_in', latched)
-        self.create_subscription(Odometry, '/odometry/global', self.on_odom, 10)
-        self.create_subscription(Imu, '/heading/imu', self.on_heading, 10)
-        self.create_subscription(Path, '/planner/waypoints', self.on_remaining, 10)
-        self.create_subscription(PointCloud2, '/aruco/detections', self.on_detections, 10)
-        self.create_subscription(Bool, '/estop/active', self.on_estop, 10)
+        self.wp_pub = self.create_publisher(Path, '/navigation/planner/set_waypoints', latched)
+        self.status_pub = self.create_publisher(String, '/navigation/mission/status', latched)
+        self.marker_pub = self.create_publisher(MarkerArray, '/navigation/mission/markers', latched)
+        self.field_pub = self.create_publisher(PolygonStamped, '/navigation/planner/keep_in', latched)
+        self.create_subscription(Odometry, '/localization/odometry/global', self.on_odom, 10)
+        self.create_subscription(Imu, '/localization/heading/imu', self.on_heading, 10)
+        self.create_subscription(Path, '/navigation/planner/waypoints', self.on_remaining, 10)
+        self.create_subscription(PointCloud2, '/perception/aruco/detections', self.on_detections, 10)
+        self.create_subscription(Bool, '/wheel/estop', self.on_estop, 10)
         self.estop_since = None          # 緊急停止が始まった時刻（止まっている間は、探す時間を数えない）
         self.from_ll = self.create_client(FromLL, 'fromLL')
         self.convert_timeout = float(self.declare_parameter('convert_timeout', 3.0).value)
@@ -509,7 +509,7 @@ class MissionNode(Node):
                     self.get_logger().info(f'マーカー ID {mid} を見つけました（位置 ({after[0]:.1f}, {after[1]:.1f})）')
 
     def pose_at(self, t):
-        """その時刻のローバーの姿勢（/odometry/global の履歴からいちばん近いもの）。"""
+        """その時刻のローバーの姿勢（/localization/odometry/global の履歴からいちばん近いもの）。"""
         if not self.pose_hist:
             return None
         best = min(self.pose_hist, key=lambda h: abs(h[0] - t))

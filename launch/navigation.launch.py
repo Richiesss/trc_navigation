@@ -4,10 +4,10 @@
   ros2 launch trc_navigation navigation.launch.py waypoints:="10,0; 10,5"
 
 外とのやりとりは I/F 表（docs/interface.md）のトピックだけ:
-  受け取る  /odometry/global・/odometry/local、/obstacles/*・/terrain/*、/aruco/detections、/gnss/quality、
-            /estop/active、/cmd_vel（実際に出た指令）
-  出す      /cmd_vel_auto（駆動指令の選択へ）、/planner/*、/mission/status、/safety/active
-経路計画 → /cmd_vel_nav（この機能の中だけ）→ 安全停止 → /cmd_vel_auto（ハード担当の設計資料 ros2-topics.md のとおり）。
+  受け取る  /localization/odometry/global・/localization/odometry/local、/perception/obstacles/*・/perception/terrain/*、/perception/aruco/detections、/localization/gnss/quality、
+            /wheel/estop、/cmd_vel（実際に出た指令）
+  出す      /cmd_vel_auto（駆動指令の選択へ）、/navigation/planner/*、/navigation/mission/status、/navigation/safety/active
+経路計画 → /navigation/cmd_vel_nav（この機能の中だけ）→ 安全停止 → /cmd_vel_auto（ハード担当の設計資料 ros2-topics.md のとおり）。
 safety:=false のときは、経路計画が /cmd_vel_auto に直接出す（試験用）。
 障害物検出と一緒に起動するときは trc_bringup の navigation.launch.py を使う。
 """
@@ -24,7 +24,7 @@ from launch_ros.substitutions import FindPackageShare
 def generate_launch_description():
     mission = LaunchConfiguration('mission')
     safety = LaunchConfiguration('safety')
-    planner_out = PythonExpression(["'/cmd_vel_nav' if '", safety, "'.lower() == 'true' else '/cmd_vel_auto'"])
+    planner_out = PythonExpression(["'/navigation/cmd_vel_nav' if '", safety, "'.lower() == 'true' else '/cmd_vel_auto'"])
     return LaunchDescription([
         DeclareLaunchArgument('mission', default_value='',
                               description='ミッションファイル（緯度・経度のチェックポイント）。指定すると waypoints は使わない'),
